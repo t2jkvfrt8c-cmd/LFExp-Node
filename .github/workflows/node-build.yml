@@ -1,0 +1,161 @@
+name: node-build
+run-name: "LFExp node build ${{ github.ref_name }}"
+
+on:
+  push:
+    tags:
+      - "node-v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "版本号，如 1.1.0（不带 node-v 前缀）"
+        required: true
+      ref:
+        description: "私有仓分支/标签（默认 rust-rewrite）"
+        default: "rust-rewrite"
+        required: false
+
+permissions:
+  contents: write
+
+env:
+  PRIVATE_REPO: t2jkvfrt8c-cmd/LFExp-private
+
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      ref: ${{ steps.v.outputs.ref }}
+      tag: ${{ steps.v.outputs.tag }}
+    steps:
+      - id: v
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VERSION="${{ inputs.version }}"
+            REF="${{ inputs.ref }}"
+          else
+            VERSION="${GITHUB_REF_NAME#node-v}"
+            REF="rust-rewrite"
+          fi
+          case "$VERSION" in
+            ""|*[!0-9A-Za-z._-]*) echo "非法版本号: $VERSION"; exit 1 ;;
+          esac
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
+          echo "tag=node-v$VERSION" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: meta
+    name: build-${{ matrix.arch }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            target: x86_64-unknown-linux-musl
+          - arch: arm64
+            target: aarch64-unknown-linux-musl
+    steps:
+      - name: Checkout private source
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.PRIVATE_REPO }}
+          ref: ${{ needs.meta.outputs.ref }}
+          token: ${{ secrets.PRIVATE_REPO_TOKEN }}
+          path: src
+
+      - name: Stamp version
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          python3 - "$VERSION" <<'PY'
+          import re, sys
+          p = "src/rust/Cargo.toml"
+          s = open(p).read()
+          s2 = re.sub(r'(?m)^version = "[^"]+"', 'version = "%s"' % sys.argv[1], s, count=1)
+          if s2 == s:
+              raise SystemExit("workspace version line not found")
+          open(p, "w").write(s2)
+          print("stamped", sys.argv[1])
+          PY
+
+      - name: Build amd64 (musl)
+        if: matrix.arch == 'amd64'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq musl-tools
+          rustup target add "${{ matrix.target }}"
+          cd src/rust
+          cargo build --release --target "${{ matrix.target }}" --bin lfexp-node
+
+      - name: Build arm64 (musl, cross image)
+        if: matrix.arch == 'arm64'
+        run: |
+          cd src/rust
+          docker run --rm -v "$PWD":/src -w /src \
+            "ghcr.io/cross-rs/${{ matrix.target }}:edge" \
+            cargo build --release --target "${{ matrix.target }}" --bin lfexp-node
+          sudo chown -R "$(id -u):$(id -g)" target
+
+      - name: Package
+        run: |
+          out="lfexp-node-linux-${{ matrix.arch }}"
+          cp "src/rust/target/${{ matrix.target }}/release/lfexp-node" "$out"
+          strip "$out" || true
+          sha256sum "$out" > "$out.sha256"
+          ls -l "$out"
+          cat "$out.sha256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: node-${{ matrix.arch }}
+          path: |
+            lfexp-node-linux-${{ matrix.arch }}
+            lfexp-node-linux-${{ matrix.arch }}.sha256
+          if-no-files-found: error
+
+  release:
+    needs: [meta, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+          path: dist
+
+      - name: Build manifest
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+          TAG: ${{ needs.meta.outputs.tag }}
+        run: |
+          python3 - <<'PY'
+          import json, os, hashlib
+          ver, tag = os.environ["VERSION"], os.environ["TAG"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          art = {}
+          for arch in ("amd64", "arm64"):
+              name = f"lfexp-node-linux-{arch}"
+              path = os.path.join("dist", name)
+              sha = open(path + ".sha256").read().split()[0]
+              art["linux-" + arch] = {
+                  "url": f"https://github.com/{repo}/releases/download/{tag}/{name}",
+                  "sha256": sha,
+              }
+          json.dump({"version": ver, "artifacts": art},
+                    open("dist/manifest.json", "w"), indent=2, sort_keys=True)
+          print(open("dist/manifest.json").read())
+          PY
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.meta.outputs.tag }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || \
+            gh release create "$TAG" --title "LFExp node $VERSION" \
+              --notes "Rust 节点静态构建（musl amd64/arm64）。manifest.json 供节点升级器使用。"
+          gh release upload "$TAG" dist/* --clobber
+          gh release view "$TAG" --json assets --jq '.assets[].name'
