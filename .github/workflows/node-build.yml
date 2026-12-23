@@ -90,13 +90,12 @@ jobs:
           cd src/rust
           cargo build --release --target "${{ matrix.target }}" --bin lfexp-node
 
-      - name: Build arm64 (musl, cross image)
+      - name: Build arm64 (musl, cross)
         if: matrix.arch == 'arm64'
         run: |
+          cargo install cross --locked
           cd src/rust
-          docker run --rm -v "$PWD":/src -w /src \
-            "ghcr.io/cross-rs/${{ matrix.target }}:edge" \
-            cargo build --release --target "${{ matrix.target }}" --bin lfexp-node
+          cross build --release --target "${{ matrix.target }}" --bin lfexp-node
           sudo chown -R "$(id -u):$(id -g)" target
 
       - name: Package
