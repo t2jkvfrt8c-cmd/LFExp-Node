@@ -14,6 +14,10 @@ on:
         description: "私有仓分支/标签（默认 rust-rewrite）"
         default: "rust-rewrite"
         required: false
+      geo_refresh:
+        description: "同时刷新归属地库（发布到 geo-latest Release）"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -65,6 +69,9 @@ jobs:
           ref: ${{ needs.meta.outputs.ref }}
           token: ${{ secrets.PRIVATE_REPO_TOKEN }}
           path: src
+
+      - name: Stamp git sha
+        run: git -C src rev-parse --short=8 HEAD | tee src/rust/git-sha.txt
 
       - name: Stamp version
         env:
@@ -158,3 +165,32 @@ jobs:
               --notes "Rust 节点静态构建（musl amd64/arm64）。manifest.json 供节点升级器使用。"
           gh release upload "$TAG" dist/* -R "$GITHUB_REPOSITORY" --clobber
           gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
+
+  # 归属地库固定发布点（geo-latest）：安装器默认从这里拉 ip2region.xdb /
+  # zxipv6wry.db，与二进制发布解耦，数据更新不会自动跟随 tag。
+  geo:
+    needs: meta
+    name: geo-data
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' && inputs.geo_refresh == true
+    steps:
+      - name: Checkout private source
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.PRIVATE_REPO }}
+          ref: ${{ needs.meta.outputs.ref }}
+          token: ${{ secrets.PRIVATE_REPO_TOKEN }}
+          path: src
+
+      - name: Publish geo data
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ls -lh src/release/geo/
+          gh release view geo-latest -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create geo-latest -R "$GITHUB_REPOSITORY" \
+              --title "Geo data (ip2region + zxipv6wry)" \
+              --notes "归属地库固定发布点：ip2region.xdb（IPv4）/ zxipv6wry.db（IPv6）。节点安装器默认从这里下载。更新请用 workflow_dispatch 勾选 geo_refresh。"
+          gh release upload geo-latest -R "$GITHUB_REPOSITORY" \
+            src/release/geo/ip2region.xdb src/release/geo/zxipv6wry.db --clobber
+          gh release view geo-latest -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | "\(.name) \(.size)"'
