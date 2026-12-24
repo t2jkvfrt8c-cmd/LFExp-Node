@@ -167,6 +167,20 @@ jobs:
           gh release upload "$TAG" dist/* -R "$GITHUB_REPOSITORY" --clobber
           gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
 
+      # 升级器用的固定下载点：不依赖 GitHub 的 releases/latest 重定向（那个
+      # 会受 release 创建时间与 CDN 缓存影响），每次发版覆盖这里的 manifest。
+      - name: Sync manifest-latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view manifest-latest -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create manifest-latest -R "$GITHUB_REPOSITORY" --prerelease \
+              --title "Node updater manifest (latest)" \
+              --notes "固定下载点：manifest.json 指向当前版本的双架构静态二进制。节点 update-base-url 默认指向这里。"
+          gh release edit manifest-latest -R "$GITHUB_REPOSITORY" --prerelease >/dev/null
+          gh release upload manifest-latest -R "$GITHUB_REPOSITORY" dist/manifest.json --clobber
+          gh release view manifest-latest -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | "\(.name) \(.size)"'
+
   # 归属地库固定发布点（geo-latest）：安装器默认从这里拉 ip2region.xdb /
   # zxipv6wry.db，与二进制发布解耦，数据更新不会自动跟随 tag。
   geo:
