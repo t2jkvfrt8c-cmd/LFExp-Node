@@ -188,10 +188,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           ls -lh src/release/geo/
+          # 必须是 prerelease：GitHub 的 "latest" 只看非预发布版本，否则
+          # 归属地库发布会抢走 releases/latest/download/manifest.json。
           gh release view geo-latest -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
-            gh release create geo-latest -R "$GITHUB_REPOSITORY" \
+            gh release create geo-latest -R "$GITHUB_REPOSITORY" --prerelease \
               --title "Geo data (ip2region + zxipv6wry)" \
               --notes "归属地库固定发布点：ip2region.xdb（IPv4）/ zxipv6wry.db（IPv6）。节点安装器默认从这里下载。更新请用 workflow_dispatch 勾选 geo_refresh。"
+          gh release edit geo-latest -R "$GITHUB_REPOSITORY" --prerelease >/dev/null
           gh release upload geo-latest -R "$GITHUB_REPOSITORY" \
             src/release/geo/ip2region.xdb src/release/geo/zxipv6wry.db --clobber
           gh release view geo-latest -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | "\(.name) \(.size)"'
