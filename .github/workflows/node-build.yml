@@ -70,9 +70,6 @@ jobs:
           token: ${{ secrets.PRIVATE_REPO_TOKEN }}
           path: src
 
-      - name: Stamp git sha
-        run: git -C src rev-parse --short=8 HEAD | tee src/rust/git-sha.txt
-
       - name: Stamp version
         env:
           VERSION: ${{ needs.meta.outputs.version }}
