@@ -115,6 +115,28 @@ jobs:
           ls -l "$out"
           cat "$out.sha256"
 
+      # 运维脚本随版本一起发：节点可以直接从固定下载点取 install-node.sh /
+      # rollout.sh 更新自身工具，不用登机器手动传文件。
+      - name: Package scripts
+        if: matrix.arch == 'amd64'
+        run: |
+          cp src/rust/scripts/install-node.sh install-node.sh
+          cp src/rust/scripts/rollout.sh rollout.sh
+          cp src/rust/scripts/node.conf.example node.conf.example
+          sha256sum install-node.sh rollout.sh node.conf.example > scripts.sha256
+          cat scripts.sha256
+
+      - uses: actions/upload-artifact@v4
+        if: matrix.arch == 'amd64'
+        with:
+          name: scripts
+          path: |
+            install-node.sh
+            rollout.sh
+            node.conf.example
+            scripts.sha256
+          if-no-files-found: error
+
       - uses: actions/upload-artifact@v4
         with:
           name: node-${{ matrix.arch }}
