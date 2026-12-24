@@ -81,11 +81,12 @@ jobs:
           import re, sys
           p = "src/rust/Cargo.toml"
           s = open(p).read()
-          s2 = re.sub(r'(?m)^version = "[^"]+"', 'version = "%s"' % sys.argv[1], s, count=1)
-          if s2 == s:
+          # subn 区分「没匹配到」和「匹配到但值已经是目标版本」（后者合法）。
+          s2, n = re.subn(r'(?m)^version = "[^"]+"', 'version = "%s"' % sys.argv[1], s, count=1)
+          if n == 0:
               raise SystemExit("workspace version line not found")
           open(p, "w").write(s2)
-          print("stamped", sys.argv[1])
+          print("stamped", sys.argv[1], "(changed)" if s2 != s else "(already)")
           PY
 
       - name: Build amd64 (musl)
