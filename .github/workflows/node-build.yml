@@ -200,7 +200,8 @@ jobs:
               --title "Node updater manifest (latest)" \
               --notes "固定下载点：manifest.json 指向当前版本的双架构静态二进制。节点 update-base-url 默认指向这里。"
           gh release edit manifest-latest -R "$GITHUB_REPOSITORY" --prerelease >/dev/null
-          gh release upload manifest-latest -R "$GITHUB_REPOSITORY" dist/manifest.json --clobber
+          gh release upload manifest-latest -R "$GITHUB_REPOSITORY" dist/manifest.json \
+            dist/install-node.sh dist/rollout.sh dist/node.conf.example dist/scripts.sha256 --clobber
           gh release view manifest-latest -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | "\(.name) \(.size)"'
 
   # 归属地库固定发布点（geo-latest）：安装器默认从这里拉 ip2region.xdb /
