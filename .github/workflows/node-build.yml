@@ -11,8 +11,8 @@ on:
         description: "版本号，如 1.1.0（不带 node-v 前缀）"
         required: true
       ref:
-        description: "私有仓分支/标签（默认 rust-rewrite）"
-        default: "rust-rewrite"
+        description: "私有仓分支/标签（默认 main）"
+        default: "main"
         required: false
       geo_refresh:
         description: "同时刷新归属地库（发布到 geo-latest Release）"
@@ -23,7 +23,7 @@ permissions:
   contents: write
 
 env:
-  PRIVATE_REPO: t2jkvfrt8c-cmd/LFExp-private
+  PRIVATE_REPO: t2jkvfrt8c-cmd/LFExp-rust
 
 jobs:
   meta:
@@ -40,7 +40,7 @@ jobs:
             REF="${{ inputs.ref }}"
           else
             VERSION="${GITHUB_REF_NAME#node-v}"
-            REF="rust-rewrite"
+            REF="main"
           fi
           case "$VERSION" in
             ""|*[!0-9A-Za-z._-]*) echo "非法版本号: $VERSION"; exit 1 ;;
@@ -76,7 +76,7 @@ jobs:
         run: |
           python3 - "$VERSION" <<'PY'
           import re, sys
-          p = "src/rust/Cargo.toml"
+          p = "src/Cargo.toml"
           s = open(p).read()
           # subn 区分「没匹配到」和「匹配到但值已经是目标版本」（后者合法）。
           s2, n = re.subn(r'(?m)^version = "[^"]+"', 'version = "%s"' % sys.argv[1], s, count=1)
@@ -92,21 +92,21 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq musl-tools
           rustup target add "${{ matrix.target }}"
-          cd src/rust
+          cd src
           cargo build --release --target "${{ matrix.target }}" --bin lfexp-node
 
       - name: Build arm64 (musl, cross)
         if: matrix.arch == 'arm64'
         run: |
           cargo install cross --locked
-          cd src/rust
+          cd src
           cross build --release --target "${{ matrix.target }}" --bin lfexp-node
           sudo chown -R "$(id -u):$(id -g)" target
 
       - name: Package
         run: |
           out="lfexp-node-linux-${{ matrix.arch }}"
-          cp "src/rust/target/${{ matrix.target }}/release/lfexp-node" "$out"
+          cp "src/target/${{ matrix.target }}/release/lfexp-node" "$out"
           strip "$out" || true
           sha256sum "$out" > "$out.sha256"
           ls -l "$out"
@@ -117,9 +117,9 @@ jobs:
       - name: Package scripts
         if: matrix.arch == 'amd64'
         run: |
-          cp src/rust/scripts/install-node.sh install-node.sh
-          cp src/rust/scripts/rollout.sh rollout.sh
-          cp src/rust/scripts/node.conf.example node.conf.example
+          cp src/scripts/install-node.sh install-node.sh
+          cp src/scripts/rollout.sh rollout.sh
+          cp src/scripts/node.conf.example node.conf.example
           sha256sum install-node.sh rollout.sh node.conf.example > scripts.sha256
           cat scripts.sha256
 
