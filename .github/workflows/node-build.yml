@@ -118,9 +118,10 @@ jobs:
         if: matrix.arch == 'amd64'
         run: |
           cp src/scripts/install-node.sh install-node.sh
+          cp src/scripts/install-multi.sh install-multi.sh
           cp src/scripts/rollout.sh rollout.sh
           cp src/scripts/node.conf.example node.conf.example
-          sha256sum install-node.sh rollout.sh node.conf.example > scripts.sha256
+          sha256sum install-node.sh install-multi.sh rollout.sh node.conf.example > scripts.sha256
           cat scripts.sha256
 
       - uses: actions/upload-artifact@v4
@@ -129,6 +130,7 @@ jobs:
           name: scripts
           path: |
             install-node.sh
+            install-multi.sh
             rollout.sh
             node.conf.example
             scripts.sha256
@@ -171,7 +173,7 @@ jobs:
               }
           # files：升级器要按 manifest 拉新版配置模板与运维脚本。
           files = {}
-          for name in ("node.conf.example", "install-node.sh", "rollout.sh", "scripts.sha256"):
+          for name in ("node.conf.example", "install-node.sh", "install-multi.sh", "rollout.sh", "scripts.sha256"):
               path = os.path.join("dist", name)
               if not os.path.exists(path):
                   continue
@@ -208,7 +210,7 @@ jobs:
               --notes "固定下载点：manifest.json 指向当前版本的双架构静态二进制。节点 update-base-url 默认指向这里。"
           gh release edit manifest-latest -R "$GITHUB_REPOSITORY" --prerelease >/dev/null
           gh release upload manifest-latest -R "$GITHUB_REPOSITORY" dist/manifest.json \
-            dist/install-node.sh dist/rollout.sh dist/node.conf.example dist/scripts.sha256 --clobber
+            dist/install-node.sh dist/install-multi.sh dist/rollout.sh dist/node.conf.example dist/scripts.sha256 --clobber
           gh release view manifest-latest -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | "\(.name) \(.size)"'
 
   # 归属地库固定发布点（geo-latest）：安装器默认从这里拉 ip2region.xdb /
