@@ -169,7 +169,17 @@ jobs:
                   "url": f"https://github.com/{repo}/releases/download/{tag}/{name}",
                   "sha256": sha,
               }
-          json.dump({"version": ver, "artifacts": art},
+          # files：升级器要按 manifest 拉新版配置模板与运维脚本。
+          files = {}
+          for name in ("node.conf.example", "install-node.sh", "rollout.sh", "scripts.sha256"):
+              path = os.path.join("dist", name)
+              if not os.path.exists(path):
+                  continue
+              files[name] = {
+                  "url": f"https://github.com/{repo}/releases/download/{tag}/{name}",
+                  "sha256": hashlib.sha256(open(path, "rb").read()).hexdigest(),
+              }
+          json.dump({"version": ver, "artifacts": art, "files": files},
                     open("dist/manifest.json", "w"), indent=2, sort_keys=True)
           print(open("dist/manifest.json").read())
           PY
